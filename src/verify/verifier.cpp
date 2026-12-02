@@ -186,6 +186,7 @@ struct Node
   double to = 0.0;
   double tested = 0.0;          // abstract: when its method was applied
   size_t tested_after = 0;      // abstract: and how many actions had ended then
+  size_t tested_seq = 0;        // abstract: and how many starts and ends had taken place
   // abstract: of the functions in its duration constraints, read when its method was applied
   std::vector<std::pair<ast::ExprId, double>> values;
   bool began = false;           // some action below it has started
@@ -327,6 +328,17 @@ public:
         }
         return ids;
       };
+    // The actions that start and that end at each time
+    std::unordered_map<long long, std::vector<uint32_t>> starting, ending;
+    if (temporal_ && start_seq_.size() == sequence_.size() &&
+      end_seq_.size() == sequence_.size())
+    {
+      for (uint32_t index : sequence_) {
+        const Timed & when = times_[nodes_[index].position];
+        starting[instant_of(when.time)].push_back(index);
+        ending[instant_of(when.time + when.duration)].push_back(index);
+      }
+    }
     for (const Node & n : nodes_) {
       Step step;
       step.id = n.id;
@@ -343,6 +355,23 @@ public:
         step.applied_after = n.tested_after;
         if (temporal_) {
           step.applied_at = n.tested;
+          // Where among what takes place at that time, if not after its ends and before its
+          // starts
+          const auto at = instant_of(n.tested);
+          if (const auto found = starting.find(at); found != starting.end()) {
+            for (uint32_t a : found->second) {
+              if (start_seq_[nodes_[a].position] <= n.tested_seq) {
+                step.applied_after_start_of.push_back(nodes_[a].id);
+              }
+            }
+          }
+          if (const auto found = ending.find(at); found != ending.end()) {
+            for (uint32_t a : found->second) {
+              if (end_seq_[nodes_[a].position] > n.tested_seq) {
+                step.applied_before_end_of.push_back(nodes_[a].id);
+              }
+            }
+          }
         }
       }
       if (!n.primitive) {
@@ -1000,6 +1029,7 @@ private:
     if (a.effect.valid()) {
       apply(a.effect, Ctx{state_, nullptr, val::Phase::Start, when.duration}, running.env, n);
     }
+    happened(start_seq_, n);
     return running;
   }
 
@@ -1012,7 +1042,20 @@ private:
           val::Phase::End, running.duration}, running.env, n);
     }
     ++ended_;  // counted once it has, a try that fails does not
+    happened(end_seq_, n);
   }
+
+  // A start or an end takes place: the next in the order of all of them
+  void happened(std::vector<size_t> & of, const Node & n)
+  {
+    start_seq_.resize(sequence_.size(), 0);
+    end_seq_.resize(sequence_.size(), 0);
+    of[n.position] = ++happened_;
+  }
+
+  // Times that differ by less than a millionth are the same time (a start written as the sum
+  // of another start and a duration)
+  static long long instant_of(double t) {return std::llround(t * 1e6);}
 
   // What a durative action lasts when the plan does not say: what its duration is equal to,
   // or else the least it allows, or else the most
@@ -1209,6 +1252,7 @@ private:
   {
     n.tested = now_;
     n.tested_after = ended_;
+    n.tested_seq = happened_;
     const hddl::MethodInfo & method = m_.methods[n.method];
     if (method.durations.empty()) {
       return;
@@ -1640,6 +1684,8 @@ private:
     }
     when.duration = 0.0;
     ++ended_;
+    happened(start_seq_, n);
+    end_seq_[n.position] = happened_;
   }
 
   // A plan without times: each step when the one before has ended
@@ -1809,9 +1855,6 @@ private:
       int kind;
       uint32_t position;
     };
-    // Times that differ by less than a millionth are the same time (a start written as the
-    // sum of another start and a duration)
-    auto instant_of = [](double t) {return std::llround(t * 1e6);};
     std::vector<Happening> all;
     for (uint32_t index : sequence_) {
       const Node & n = nodes_[index];
@@ -1988,6 +2031,9 @@ private:
   std::string times_broken_;
   double now_ = 0.0;                // the time of what is taking place
   size_t ended_ = 0;                // actions that have ended
+  size_t happened_ = 0;             // starts and ends that have taken place
+  std::vector<size_t> start_seq_;   // of each action, in plan order: which of them its start
+  std::vector<size_t> end_seq_;     // and its end were (the same, without duration)
   std::vector<uint32_t> lasting_;   // nodes of durative methods with a condition, under way
   std::vector<Scope> scopes_;       // networks with constraints on states, under way
   std::vector<Literal> literals_;  // the timed initial literals, in the order of time

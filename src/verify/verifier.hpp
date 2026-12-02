@@ -75,6 +75,10 @@ struct Step
   // plan had ended and, in a plan with times, at what time
   size_t applied_after = 0;
   std::optional<double> applied_at;
+  // And where among the actions that start or end at that very time, if not once all that end
+  // have and before any that starts does: the ones that had started, and the ones still to end
+  std::vector<std::string> applied_after_start_of;
+  std::vector<std::string> applied_before_end_of;
   // In a plan with times: when it starts and when it ends. A task, when the first of its
   // actions starts and the last one ends
   std::optional<double> start;

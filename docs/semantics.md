@@ -247,7 +247,8 @@ for, and the one that PlanSys2 (its `HTNBTBuilder`) implements. **[decision]** a
 What the plan carries, besides its actions (`PlanStep`, `klimax::check.hpp`): its decomposition,
 the precondition of each method with the values of its parameters, the ordering of each
 network, and where each method was applied (`applied_after`: how many actions of the plan had
-ended; `applied_at`: the time, in a plan with times).
+ended; `applied_at`: the time, in a plan with times; and where among the actions that start or
+end at that very time, `applied_after_start_of` and `applied_before_end_of`).
 
 1. **Where a method's precondition is checked**: where the plan applied the method, not when its
    task starts. That is once the actions that end by then have ended, and before any action that
@@ -255,7 +256,12 @@ ended; `applied_at`: the time, in a plan with times).
    tasks of a partially ordered network), and other actions may meanwhile change what the method
    needed: that is allowed by the solution, since the precondition held when the method was
    applied. So the check waits for the actions that end before it, and the actions that start
-   after it wait for the check, whatever task they belong to.
+   after it wait for the check, whatever task they belong to. A time does not say enough when
+   actions start or end at the time the method was applied: the state changes with each of
+   them, and the precondition may hold after some and not after others. Unless the plan says
+   otherwise the method was applied once those that end then had ended and before those that
+   start then started; the plan names the actions that had started by then, and those that had
+   not ended yet.
 2. **A method that no longer applies fails its task** before any action of it starts: the
    decomposition the plan chose is not valid in the world as it is. The executor says which task
    and which part of the precondition does not hold.

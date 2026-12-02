@@ -539,6 +539,59 @@ TEST(TemporalTest, TheDecompositionSaysOrdersAndPreconditions)
   }
 }
 
+// Where a method was applied among the actions that start or end at that very time
+TEST(TemporalTest, WhereAMethodWasAppliedAmongWhatHappensAtOnce)
+{
+  const std::string domain =
+    "(define (domain d) (:requirements :typing :hierarchy :durative-actions)\n"
+    " (:predicates (light) (dry) (seen))\n"
+    " (:task see :parameters ())\n"
+    " (:method by-light :parameters () :task (see)\n"
+    "  :precondition (and (light) (dry)) :ordered-subtasks (and (look)))\n"
+    " (:durative-action hold :parameters () :duration (= ?duration 5)\n"
+    "  :condition (and) :effect (and (at start (light)) (at end (not (light)))))\n"
+    " (:durative-action heat :parameters () :duration (= ?duration 2)\n"
+    "  :condition (and) :effect (at end (dry)))\n"
+    " (:durative-action rain :parameters () :duration (= ?duration 2)\n"
+    "  :condition (and) :effect (at end (not (light))))\n"
+    " (:durative-action look :parameters () :duration (= ?duration 1)\n"
+    "  :condition (and) :effect (at end (seen))))";
+  auto applied = [&](const std::string & init, const std::string & htn, const std::string & plan) {
+      const std::string problem = "(define (problem p) (:domain d) (:htn :subtasks (and " + htn +
+        ")) (:init " + init + ") (:goal (seen)))";
+      const VerifyResult v = verify(domain, problem, plan, "domain.hddl", "problem.hddl", true);
+      EXPECT_TRUE(v.valid) << v.reason;
+      for (const PlanStep & s : v.steps_of_plan) {
+        if (!s.primitive) {
+          return s;
+        }
+      }
+      return PlanStep();
+    };
+  // The light is on once it is held: the method is applied at 0, after that start
+  PlanStep see = applied("(dry)", "(hold) (see)",
+      "==>\n1 0: (hold) [5]\n2 1: (look) [1]\nroot 1 3\n3 see -> by-light 2\n<==\n");
+  ASSERT_TRUE(see.applied_at.has_value());
+  EXPECT_NEAR(*see.applied_at, 0.0, 1e-9);
+  EXPECT_EQ(see.applied_after_start_of, std::vector<std::string>{"1"});
+  EXPECT_TRUE(see.applied_before_end_of.empty());
+  // Dry once heated, at 2, when the rain puts the light out: between those two ends
+  see = applied("(light)", "(heat) (rain) (see)",
+      "==>\n1 0: (heat) [2]\n2 0: (rain) [2]\n3 3: (look) [1]\nroot 1 2 4\n"
+      "4 see -> by-light 3\n<==\n");
+  ASSERT_TRUE(see.applied_at.has_value());
+  EXPECT_NEAR(*see.applied_at, 2.0, 1e-9);
+  EXPECT_TRUE(see.applied_after_start_of.empty());
+  EXPECT_EQ(see.applied_before_end_of, std::vector<std::string>{"2"});
+  // Where nothing else happens at that time, or after the ends and before the starts: nothing
+  // to say
+  see = applied("(light)", "(heat) (see)",
+      "==>\n1 0: (heat) [2]\n2 2: (look) [1]\nroot 1 3\n3 see -> by-light 2\n<==\n");
+  EXPECT_NEAR(see.applied_at.value_or(-1.0), 2.0, 1e-9);
+  EXPECT_TRUE(see.applied_after_start_of.empty());
+  EXPECT_TRUE(see.applied_before_end_of.empty());
+}
+
 // Any robot may carry any piece: the work goes to the robot free first, so that the three
 // pieces are carried at once (one robot for all, one after another, took 15)
 TEST(TemporalTest, TheWorkGoesToWhoIsFree)

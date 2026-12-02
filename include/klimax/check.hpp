@@ -123,6 +123,11 @@ struct PlanStep
   // plan had ended and, in a plan with times, at this time. An executor checks it there
   size_t applied_after = 0;
   std::optional<double> applied_at;
+  // Where among the actions that start or end at that very time: once those that end then have
+  // ended and before those that start then start, but for these (ids of actions). The ones that
+  // had started (and ended, if they last nothing), and the ones that had not ended yet
+  std::vector<std::string> applied_after_start_of;
+  std::vector<std::string> applied_before_end_of;
   // In a plan with durative actions or timed initial literals: when it starts and when it
   // ends. A task, when the first of its actions starts and the last one ends
   std::optional<double> start;

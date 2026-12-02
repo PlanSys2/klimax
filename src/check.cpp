@@ -254,6 +254,8 @@ void fill(Out & result, verifier::Tree & tree, const Spelling & spelling)
     out.precondition = std::move(step.precondition);
     out.applied_after = step.applied_after;
     out.applied_at = step.applied_at;
+    out.applied_after_start_of = std::move(step.applied_after_start_of);
+    out.applied_before_end_of = std::move(step.applied_before_end_of);
     result.steps_of_plan.push_back(std::move(out));
   }
   std::for_each(tree.root_labels.begin(), tree.root_labels.end(), name);
